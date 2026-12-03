@@ -3,182 +3,439 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Marker Take — printed markers to Blender / Cinema 4D</title>
-<style>
-  :root { --bg:#0a0a0a; --panel:#141414; --line:#262626; --text:#e8e8e8; --muted:#8a8a8a; --accent:#ffd400; --bad:#ff3b3b; }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { display:flex; align-items:baseline; gap:16px; padding:14px 20px; border-bottom:1px solid var(--line); }
-  header h1 { margin:0; font:700 16px ui-monospace, Menlo, monospace; letter-spacing:.06em; }
-  header h1 span { color:var(--accent); }
-  header p { margin:0; color:var(--muted); }
-  main { display:grid; grid-template-columns: 300px 1fr; min-height: calc(100vh - 52px); }
-  aside { border-right:1px solid var(--line); padding:16px; overflow-y:auto; }
-  .step { border:1px solid var(--line); background:var(--panel); padding:12px; margin-bottom:12px; }
-  .step h2 { margin:0 0 8px; font:700 12px ui-monospace, Menlo, monospace; letter-spacing:.08em; text-transform:uppercase; }
-  .step h2 b { color:var(--accent); margin-right:6px; }
-  .step p { margin:0 0 8px; color:var(--muted); font-size:13px; }
-  label { display:flex; justify-content:space-between; align-items:center; gap:8px; margin:6px 0; font-size:13px; }
-  select, input[type=number] { background:#0d0d0d; color:var(--text); border:1px solid var(--line); padding:5px 6px; font:inherit; width:140px; }
-  button { width:100%; margin-top:6px; padding:9px 10px; background:#1f1f1f; color:var(--text); border:1px solid #333; font:600 13px system-ui, sans-serif; cursor:pointer; }
-  button:hover:not(:disabled) { border-color:var(--accent); }
-  button:disabled { opacity:.4; cursor:default; }
-  button.primary { background:var(--accent); color:#000; border-color:var(--accent); }
-  button.recording { background:var(--bad); border-color:var(--bad); color:#fff; }
-  .row { display:flex; gap:6px; } .row button { flex:1; }
-  input[type=file] { width:100%; margin:4px 0; font-size:12px; color:var(--muted); }
-  progress { width:100%; height:6px; margin-top:8px; accent-color:var(--accent); }
-  [hidden] { display:none !important; }
-  #status { margin-top:8px; font-size:12px; color:var(--muted); min-height:1.4em; }
-  #status.bad { color:var(--bad); }
-  .views { display:grid; grid-template-columns: 1fr 1fr; gap:16px; padding:16px; align-content:start; }
-  .view h3 { margin:0 0 6px; font:700 11px ui-monospace, Menlo, monospace; letter-spacing:.08em; color:var(--muted); text-transform:uppercase; }
-  canvas { width:100%; display:block; border:1px solid var(--line); background:#0b0b0b; }
-  #chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
-  .chip { font:600 12px ui-monospace, Menlo, monospace; padding:3px 8px; border:1px solid #333; color:#555; }
-  .chip.on { color:#000; background:var(--c); border-color:var(--c); }
-  .chip.lost { color:var(--bad); border-color:var(--bad); }
-  #takes .take { padding:7px 8px; border:1px solid var(--line); margin-top:6px; cursor:pointer; display:flex; flex-direction:column; }
-  #takes .take span { color:var(--muted); font-size:12px; }
-  #takes .take.active { border-color:var(--accent); }
-  .muted { color:var(--muted); font-size:13px; }
-  #playPanel { grid-column: 1 / -1; border:1px solid var(--line); background:var(--panel); padding:10px 12px; }
-  #playPanel .row { align-items:center; }
-  #playPanel button { width:auto; margin:0; padding:7px 14px; }
-  #scrub { flex:1; accent-color: var(--accent); }
-  #takeInfo { margin-top:6px; font-size:12px; color:var(--muted); }
-  #takeInfo .warn { color:var(--bad); }
-  .help { grid-column: 1 / -1; color:var(--muted); font-size:13px; border-top:1px solid var(--line); padding-top:12px; }
-  .help b { color:var(--text); }
-  video { display:none; }
-  #sheet { display:none; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; } .views { grid-template-columns: 1fr; } }
+<title>Marker Take</title>
 
-  /* ---------- print: marker sheet only ---------- */
-  @page { size: A4; margin: 10mm; }
-  @media print {
-    body { background:#fff; color:#000; margin:0; }
-    header, main { display:none !important; }
-    #sheet { display:grid !important; gap: 8mm 6mm; justify-content:center; }
-    .sheet-cell { break-inside: avoid; display:flex; flex-direction:column; align-items:center; }
-    .sheet-label { font: 600 10pt ui-monospace, Menlo, monospace; margin-top: 2mm; }
-    .sheet-arrow { font-size: 12pt; }
-  }
+<!-- FONT: Aktiv Grotesk via Adobe Fonts (same kit as index.ai) -->
+<link rel="stylesheet" href="https://use.typekit.net/onp4cuh.css">
+
+<style>
+/* ============================================================
+   Marker Take — index.ai system
+   ------------------------------------------------------------
+   Grid     36 | 141 | 1fr | 1fr | 1fr | 36   (1440 max: a workbench
+            needs more room for the two views than a reading page)
+   Rules    hairlines on every column edge
+   Type     Golden-ratio scale from 12: 8 / 11 / 12 / 19.5
+   Colour   ink, 50% grey, paper. One signal red, used only for
+            "lost" and "recording".
+   Bands    Views band, transport band, then one band per step.
+   ============================================================ */
+
+:root {
+  --bg:        #fafafa;
+  --fg:        #0a0a0a;
+  --mid:       #808080;
+  --tint:      #e8e8e8;
+  --signal:    #e3341c;
+  --line:      0.5px solid var(--fg);
+  --line-soft: 0.5px solid var(--mid);
+
+  --sans:      'aktiv-grotesk', system-ui, sans-serif;
+  --t-xs:      8px;
+  --t-s:       11px;
+  --t-m:       12px;
+  --t-l:       19.5px;
+
+  --margin:    36px;
+  --meta:      141px;
+  --row:       30px;
+  --inset:     12px;
+  --inset-r:   36px;
+  --gutter:    24px;
+  --unit:      12px;
+  --max:       1440px;
+
+  --dur-1:     120ms;
+  --dur-2:     360ms;
+  --ease-move: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: var(--t-m);
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page { max-width: var(--max); margin: 0 auto; padding: 0 var(--margin) var(--margin); }
+
+.grid { display: grid; grid-template-columns: var(--meta) repeat(3, 1fr); }
+/* Views section: two equal halves. Halves and thirds both sit on a 6-unit grid. */
+.grid2 { display: grid; grid-template-columns: var(--meta) repeat(2, 1fr); }
+.span2 { grid-column: span 2; }
+
+/* Every main cell carries a left rule; the last one closes the right edge.
+   The metadata column is open, and stops a gutter short of the main columns. */
+.cells > * { border-left: var(--line); }
+.cells > :last-child { border-right: var(--line); }
+.cells > .meta { border-left: none; margin-right: var(--gutter); }
+
+/* ---------- fixed top: masthead + header row ---------- */
+.top {
+  position: sticky; top: 0; z-index: 10;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+}
+.masthead { height: 113px; padding-top: var(--margin); }
+.title { padding-left: var(--inset); font-size: var(--t-m); font-weight: 400; line-height: 12px; }
+.tagline { grid-column: 2 / 4; padding-left: var(--inset); font-size: var(--t-s); line-height: 14.4px; color: var(--mid); }
+#status { padding-left: var(--inset); padding-right: var(--inset); font-size: var(--t-s); line-height: 14.4px; color: var(--mid); }
+#status.bad { color: var(--signal); }
+
+.heads { height: var(--row); }
+.heads > div {
+  display: flex; align-items: center; padding: 0 var(--inset);
+  border-top: var(--line); border-bottom: var(--line); background: var(--bg);
+  font-size: var(--t-m); line-height: 12px;
+}
+.heads .sub { color: var(--mid); margin-left: 8px; }
+
+/* mode label: rolls vertically when the state changes */
+.heads > .mode { position: relative; overflow: hidden; padding: 0; }
+.mode span {
+  position: absolute; inset: 0; display: flex; align-items: center; padding: 0 var(--inset);
+  white-space: nowrap; transition: transform var(--dur-2) var(--ease-move);
+}
+.mode.rec span, .mode.lost span { color: var(--signal); }
+
+/* ---------- bands ---------- */
+.band > * { border-bottom: var(--line); }
+.band > .meta { border-bottom: var(--line-soft); }
+.cell { padding: var(--unit) var(--inset) calc(var(--unit) * 2); }
+
+/* views */
+.views .cell { padding-bottom: var(--unit); }
+canvas { display: block; width: 100%; background: var(--tint); }
+/* readout: transposed, one column per marker, rows x / y / rot */
+.span2r { grid-column: 2 / 4; padding: 0; }
+.readout { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+.readout th, .readout td {
+  height: var(--row); padding: 0 var(--inset); text-align: right; font-weight: 400;
+  border-bottom: var(--line-soft); border-left: var(--line-soft); color: var(--mid);
+}
+.readout th:first-child, .readout td:first-child { border-left: none; }
+.readout tr:last-child th, .readout tr:last-child td { border-bottom: none; }
+.readout .on { color: var(--fg); }
+.readout .lost { color: var(--signal); }
+.rlabels { padding: 0; }
+.rlabels div { height: var(--row); display: flex; align-items: center; padding: 0 var(--inset); border-bottom: var(--line-soft); color: var(--mid); }
+.rlabels div:first-child { color: var(--fg); }
+.rlabels div:last-child { border-bottom: none; }
+.band > .rlabels { border-bottom: var(--line-soft); }
+.caption { margin-top: 6px; font-size: var(--t-xs); line-height: 12px; color: var(--mid); }
+
+/* marker list: rows like the index.ai archive */
+.mlist .mrow {
+  display: flex; justify-content: space-between; align-items: center;
+  height: var(--row); padding: 0 var(--inset); border-bottom: var(--line-soft);
+  font-size: var(--t-m); line-height: 12px; color: var(--mid);
+  transition: color var(--dur-1);
+}
+.mlist .mrow:last-child { border-bottom: none; }
+.mlist .mrow.on { color: var(--fg); }
+.mlist .mrow.on b { width: 6px; height: 6px; background: var(--fg); }
+.mlist .mrow.lost { color: var(--signal); }
+.mlist .mrow b { font-weight: 400; display: block; }
+
+/* transport */
+.transport > * { min-height: var(--row); display: flex; align-items: center; }
+.transport .meta, .transport .tlabel { padding: 0 var(--inset); }
+.transport .tbtns { padding: 0; }
+.transport .tbtns .btn { border-bottom: none; width: 50%; }
+.transport .tbtns .btn + .btn { border-left: var(--line-soft); }
+.transport .track { gap: var(--inset); padding: 0 var(--inset); }
+#scrub { flex: 1; accent-color: var(--fg); height: 12px; }
+#takeInfo { font-size: var(--t-s); line-height: 14.4px; color: var(--mid); white-space: nowrap; }
+#takeInfo .warn { color: var(--signal); }
+.transport.off { color: var(--mid); }
+.transport.off .btn, .transport.off #scrub { pointer-events: none; opacity: .35; }
+
+/* step bands */
+.step .meta { padding: var(--unit) var(--inset); display: flex; flex-direction: column; gap: 6px; }
+.step .num { color: var(--mid); }
+.desc { font-size: var(--t-s); line-height: 14.4px; color: var(--mid); padding-right: var(--inset-r); }
+.desc b { font-weight: 400; color: var(--fg); }
+.desc + .desc { margin-top: 7.2px; }
+
+.rows { padding: 0; }
+.rows .row {
+  display: flex; justify-content: space-between; align-items: center; gap: var(--inset);
+  min-height: var(--row); padding: 0 var(--inset); border-bottom: var(--line-soft);
+}
+.rows .row:last-child { border-bottom: none; }
+.rows .row label { color: var(--fg); }
+
+select, input[type=number] {
+  font: inherit; color: var(--fg); background: transparent; border: none; border-radius: 0;
+  text-align: right; padding: 0; height: var(--row);
+}
+select {
+  -webkit-appearance: none; appearance: none; cursor: pointer; padding-right: 14px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='M.5.5 4 4 7.5.5' fill='none' stroke='%230a0a0a' stroke-width='.8'/%3E%3C/svg%3E") right center no-repeat;
+  max-width: 200px; text-overflow: ellipsis;
+}
+select:disabled { color: var(--mid); cursor: default; }
+input[type=number] { width: 60px; -moz-appearance: textfield; appearance: textfield; }
+input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.unit { color: var(--mid); margin-left: 4px; }
+input[type=checkbox] { accent-color: var(--fg); width: 12px; height: 12px; }
+input[type=file] { font: inherit; font-size: var(--t-s); color: var(--mid); max-width: 100%; }
+input[type=file]::file-selector-button {
+  font: inherit; font-size: var(--t-m); color: var(--fg); background: transparent;
+  border: var(--line); border-radius: 0; padding: 4px 8px; margin-right: 8px; cursor: pointer;
+}
+
+.actions { padding: 0; display: flex; flex-direction: column; }
+.btn {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  height: var(--row); padding: 0 var(--inset);
+  font: inherit; font-size: var(--t-m); color: var(--fg); text-align: left;
+  background: transparent; border: none; border-bottom: var(--line-soft); border-radius: 0;
+  cursor: pointer; transition: background var(--dur-1), color var(--dur-1);
+}
+.btn::after { content: '→'; color: inherit; }
+.btn:hover:not(:disabled) { background: var(--fg); color: var(--bg); }
+.btn.primary { background: var(--fg); color: var(--bg); }
+.btn.primary:hover:not(:disabled) { background: #333; }
+.btn.recording { background: var(--signal); color: #fff; }
+.btn.recording::after { content: '■'; }
+.btn:disabled { color: var(--mid); cursor: default; }
+.btn.primary:disabled { background: var(--tint); color: var(--mid); }
+.transport .btn::after { content: none; }
+
+progress {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 1px; border: none;
+  background: var(--tint); display: block;
+}
+progress::-webkit-progress-bar { background: var(--tint); }
+progress::-webkit-progress-value { background: var(--fg); }
+progress::-moz-progress-bar { background: var(--fg); }
+
+/* takes list */
+.tlist .trow {
+  display: flex; justify-content: space-between; align-items: center; gap: var(--inset);
+  min-height: var(--row); padding: 0 var(--inset); border-bottom: var(--line-soft);
+  color: var(--mid); cursor: pointer; transition: color var(--dur-1);
+}
+.tlist .trow:last-child { border-bottom: none; }
+.tlist .trow:hover, .tlist .trow.active { color: var(--fg); }
+.tlist .trow span:last-child { font-size: var(--t-s); }
+.tlist .empty { min-height: var(--row); padding: 0 var(--inset); display: flex; align-items: center; color: var(--mid); }
+
+.tips .desc { padding-right: var(--inset-r); }
+
+video { display: none; }
+#sheet { display: none; }
+[hidden] { display: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mode span, .mlist .mrow, .btn { transition: none; }
+}
+
+/* ---------- mobile: single column ---------- */
+@media (max-width: 860px) {
+  :root { --margin: 16px; }
+  .grid, .grid2 { grid-template-columns: 1fr; }
+  .span2r { grid-column: auto; overflow-x: auto; }
+  .readout { min-width: 480px; }
+  .rlabels { display: none; }
+  .span2 { grid-column: auto; }
+  .cells > *, .cells > :last-child { border-left: none; border-right: none; }
+  .cells > .meta { margin-right: 0; }
+  .masthead { height: auto; padding: 20px 0 12px; }
+  .title, .tagline, #status { padding-left: 0; }
+  .tagline { grid-column: 1; margin-top: 8px; }
+  #status { margin-top: 8px; }
+  .heads { height: auto; }
+  .heads > div:not(.mode) { display: none; }
+  .heads > .mode { height: var(--row); }
+  .cell { padding-left: 0; padding-right: 0; }
+  .mlist { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .mlist .mrow { border-bottom: var(--line-soft) !important; }
+  .transport .tbtns { display: flex; }
+  .transport .track { flex-wrap: wrap; padding: 6px 0; }
+  #takeInfo { white-space: normal; }
+}
+
+/* ---------- print: marker sheet only ---------- */
+@page { size: A4; margin: 10mm; }
+@media print {
+  body { background: #fff; color: #000; margin: 0; }
+  .page { display: none !important; }
+  #sheet { display: grid !important; gap: 8mm 6mm; justify-content: center; }
+  .sheet-cell { break-inside: avoid; display: flex; flex-direction: column; align-items: center; }
+  .sheet-label { font: 400 9pt var(--sans); margin-top: 2mm; letter-spacing: .02em; }
+}
 </style>
 </head>
 <body>
-<header>
-  <h1>MARKER <span>TAKE</span></h1>
-  <p>Printed markers → recorded performance → Blender or Cinema 4D</p>
-</header>
-<main>
-  <aside>
-    <div class="step">
-      <h2><b>1</b>Markers</h2>
-      <p>Print on matt paper with scale set to <b>100% / Actual size</b>. Check one black square with a ruler. Mount on card so they stay flat. Keep the white border.</p>
-      <label>Black square size
-        <select id="markerSize">
-          <option value="6">6 cm</option>
-          <option value="8" selected>8 cm</option>
-          <option value="10">10 cm</option>
-          <option value="12">12 cm</option>
-        </select>
-      </label>
-      <button id="printBtn">Print markers 0–7</button>
-    </div>
+<div class="page">
 
-    <div class="step">
-      <h2><b>2</b>Source</h2>
-      <label>Source
+  <header class="top">
+    <div class="masthead grid">
+      <h1 class="title">Marker Take</h1>
+      <p class="tagline">Printed markers → recorded performance → Blender or Cinema 4D<br>Made for BA Graphic &amp; Media Design</p>
+      <p id="status" aria-live="polite">Choose a source to begin.</p>
+    </div>
+    <div class="heads grid2 cells">
+      <div class="mode meta" id="mode" aria-live="polite"><span>No source</span></div>
+      <div>Camera</div>
+      <div>Output <span class="sub">Front view · cm · centre origin</span></div>
+    </div>
+  </header>
+
+  <!-- VIEWS -->
+  <section class="band grid2 cells views">
+    <div class="meta mlist" id="chips"></div>
+    <div class="cell">
+      <canvas id="cam"></canvas>
+      <p class="caption" id="camCaption">Greyscale camera image · outlines show tracked markers</p>
+    </div>
+    <div class="cell">
+      <canvas id="stage"></canvas>
+      <p class="caption" id="stageCaption">Shows exactly what the downloaded file will contain.</p>
+    </div>
+  </section>
+
+  <!-- READOUT: the numbers that go into the file -->
+  <section class="band grid2 cells readout-band">
+    <div class="meta rlabels"><div>Readout</div><div>x cm</div><div>y cm</div><div>rot °</div></div>
+    <div class="span2r"><table class="readout" id="readout" aria-label="Marker readout"></table></div>
+  </section>
+
+  <!-- TRANSPORT -->
+  <section class="band grid2 cells transport off" id="playPanel">
+    <div class="meta">Playback</div>
+    <div class="tbtns">
+      <button class="btn" id="playBtn">Pause</button>
+      <button class="btn" id="liveBtn">Back to live</button>
+    </div>
+    <div class="track">
+      <input type="range" id="scrub" min="0" max="1" value="0" aria-label="Frame">
+      <span id="takeInfo">No take selected</span>
+    </div>
+  </section>
+
+  <!-- 01 MARKERS -->
+  <section class="band grid cells step">
+    <div class="meta"><span class="num">01</span><span>Markers</span></div>
+    <div class="cell">
+      <p class="desc">Print at <b>100% / Actual size</b>, not “Fit to page”. Check one black square with a ruler.</p>
+      <p class="desc">Use matt paper and mount on card so the markers stay flat. Keep the white border.</p>
+    </div>
+    <div class="rows">
+      <div class="row"><label for="markerSize">Black square size</label>
+        <select id="markerSize">
+          <option value="6">6 cm · 2 pages</option>
+          <option value="8" selected>8 cm · 4 pages</option>
+          <option value="10">10 cm · 4 pages</option>
+          <option value="12">12 cm · 8 pages</option>
+        </select>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn" id="printBtn">Print markers 0–7</button>
+    </div>
+  </section>
+
+  <!-- 02 SOURCE -->
+  <section class="band grid cells step">
+    <div class="meta"><span class="num">02</span><span>Source</span></div>
+    <div class="cell">
+      <p class="desc"><b>Live camera:</b> a webcam, or a phone set up as one. Fix it on a tripod or shelf, pointing straight at the space.</p>
+      <p class="desc"><b>Video file:</b> a clip filmed on a phone. It stays on this computer and is not uploaded.</p>
+    </div>
+    <div class="rows">
+      <div class="row"><label for="source">Source</label>
         <select id="source">
           <option value="camera">Live camera</option>
           <option value="file">Video file</option>
         </select>
-      </label>
-      <div id="camGroup">
-        <label>Camera <select id="camSelect"></select></label>
       </div>
-      <div id="fileGroup" hidden>
-        <p>Choose a video from your phone or computer. It stays on this computer and is not uploaded.</p>
-        <input type="file" id="videoFile" accept="video/*,.mov,.mp4">
-        <label>Samples per second
-          <select id="rate">
-            <option value="25">25</option>
-            <option value="30" selected>30</option>
-            <option value="50">50</option>
-            <option value="60">60</option>
-          </select>
-        </label>
-        <button id="trackBtn" class="primary" disabled>Track video</button>
-        <progress id="progress" value="0" max="1"></progress>
+      <div class="row" id="camGroup"><label for="camSelect">Camera</label><select id="camSelect"></select></div>
+      <div class="row" id="fileGroup" hidden><input type="file" id="videoFile" accept="video/*,.mov,.mp4" aria-label="Video file"></div>
+      <div class="row" id="rateGroup" hidden><label for="rate">Samples per second</label>
+        <select id="rate">
+          <option value="25">25</option>
+          <option value="30" selected>30</option>
+          <option value="50">50</option>
+          <option value="60">60</option>
+        </select>
       </div>
-      <label>Mirror view <input type="checkbox" id="mirror" checked></label>
-      <label>Detail
+      <div class="row"><label for="mirror">Mirror view</label><input type="checkbox" id="mirror" checked></div>
+      <div class="row"><label for="detail">Detail</label>
         <select id="detail">
           <option value="480">Fast</option>
           <option value="640" selected>Normal</option>
           <option value="960">Fine</option>
+          <option value="1920">Full · video files</option>
         </select>
-      </label>
-      <button id="camBtn" class="primary">Start camera</button>
-      <div id="chips"></div>
-      <div id="status">Start the camera, then hold markers up to it.</div>
+      </div>
     </div>
-
-    <div class="step">
-      <h2><b>3</b>Perform</h2>
-      <p>Live camera: 3-second countdown, then recording. Space bar also starts and stops. Video file: <b>Track video</b> makes the take.</p>
-      <button id="recBtn" disabled>● Record</button>
-      <div id="takes"></div>
+    <div class="actions">
+      <button class="btn primary" id="camBtn">Start camera</button>
+      <button class="btn primary" id="trackBtn" disabled hidden>Track video</button>
+      <progress id="progress" value="0" max="1" hidden></progress>
     </div>
+  </section>
 
-    <div class="step">
-      <h2><b>4</b>Export</h2>
-      <p>The right-hand view plays the selected take with these settings, exactly as the file will be.</p>
-      <label>Frame rate
+  <!-- 03 PERFORM -->
+  <section class="band grid cells step">
+    <div class="meta"><span class="num">03</span><span>Perform</span></div>
+    <div class="cell">
+      <p class="desc"><b>Live camera:</b> a 3-second countdown, then recording. The space bar also starts and stops.</p>
+      <p class="desc"><b>Video file:</b> Track video makes the take. Select any take to play it back.</p>
+    </div>
+    <div class="tlist" id="takes"></div>
+    <div class="actions">
+      <button class="btn primary" id="recBtn" disabled>Record</button>
+    </div>
+  </section>
+
+  <!-- 04 EXPORT -->
+  <section class="band grid cells step">
+    <div class="meta"><span class="num">04</span><span>Export</span></div>
+    <div class="cell">
+      <p class="desc">Playback uses these settings, so the output view shows the file as it will be.</p>
+      <p class="desc"><b>Frame width</b> sets the scale: 200 makes the camera's view 2 m wide in Blender or Cinema 4D.</p>
+    </div>
+    <div class="rows">
+      <div class="row"><label for="fps">Frame rate</label>
         <select id="fps">
           <option value="24">24 fps</option>
           <option value="25" selected>25 fps</option>
           <option value="30">30 fps</option>
         </select>
-      </label>
-      <label>Camera frame width <input type="number" id="widthCm" value="200" min="10" step="10"></label>
-      <label>Smoothing
+      </div>
+      <div class="row"><label for="widthCm">Frame width</label>
+        <span><input type="number" id="widthCm" value="200" min="10" step="10"> <span class="unit">cm</span></span>
+      </div>
+      <div class="row"><label for="smooth">Smoothing</label>
         <select id="smooth">
           <option value="0">Off</option>
           <option value="1" selected>Light</option>
           <option value="2">Medium</option>
           <option value="4">Strong</option>
         </select>
-      </label>
-      <button id="exportBtn" class="primary">Download take (.json)</button>
-    </div>
-  </aside>
-
-  <section class="views">
-    <div class="view">
-      <h3>Camera</h3>
-      <canvas id="cam"></canvas>
-    </div>
-    <div class="view">
-      <h3>Output view · front, cm, centre origin</h3>
-      <canvas id="stage"></canvas>
-    </div>
-    <div id="playPanel" hidden>
-      <div class="row">
-        <button id="playBtn">Pause</button>
-        <input type="range" id="scrub" min="0" max="1" value="0">
-        <button id="liveBtn">Back to live</button>
       </div>
-      <div id="takeInfo"></div>
     </div>
-    <div class="help">
-      <b>Tips.</b> Even light, no window behind you. Markers flat to the camera track best.
-      A marker shown <span style="color:var(--bad)">red</span> was lost: the file holds its last position for those frames.
-      Width sets the scale in Blender or C4D: 200 means the camera frame is 2 m wide.
+    <div class="actions">
+      <button class="btn primary" id="exportBtn">Download take (.json)</button>
     </div>
   </section>
-</main>
+
+  <!-- TIPS -->
+  <section class="band grid cells step tips">
+    <div class="meta"><span class="num">—</span><span>Tips</span></div>
+    <div class="cell"><p class="desc">Even light. No window or bright lamp behind the markers. Markers facing the camera track best.</p></div>
+    <div class="cell"><p class="desc">A marker shown in <span style="color:var(--signal)">red</span> was lost. The file holds its last position for those frames.</p></div>
+    <div class="cell"><p class="desc">Phone video: film at 60 fps if you can. On iPhone, set Settings › Camera › Formats › Most Compatible.</p></div>
+  </section>
+
+</div>
 
 <video id="video" playsinline muted></video>
 <div id="sheet"></div>
@@ -1533,14 +1790,16 @@ if (typeof module !== 'undefined') module.exports = MT;
 </script>
 <script>/* ============================================================
    MARKER TAKE — page logic
-   Stages: 1 MARKERS (print) → 2 CAMERA → 3 PERFORM (record) → 4 EXPORT (JSON for C4D)
+   Stages: 01 MARKERS (print) → 02 SOURCE → 03 PERFORM (record) → 04 EXPORT (JSON)
    ============================================================ */
 (function () {
   'use strict';
 
   var MARKER_IDS = [0, 1, 2, 3, 4, 5, 6, 7];
   var DICT = 'ARUCO_MIP_36h12';
-  var COLOURS = ['#ffd400', '#4fd1ff', '#ff6b6b', '#7dff8a', '#c58bff', '#ff9f43', '#ffffff', '#ff7ad9'];
+  // index.ai palette: ink, 50% grey, paper, tint. One signal red for "lost" and "recording".
+  var INK = '#0a0a0a', MID = '#808080', PAPER = '#fafafa', TINT = '#e8e8e8', SIGNAL = '#e3341c';
+  var FONT = "'aktiv-grotesk', system-ui, sans-serif";
 
   var $ = function (id) { return document.getElementById(id); };
   var detector = new AR.Detector({ dictionaryName: DICT, maxHammingDistance: 5 });
@@ -1575,8 +1834,7 @@ if (typeof module !== 'undefined') module.exports = MT;
       var svg = detector.dictionary.generateSVG(id)
         .replace('<svg ', '<svg style="width:' + svgCm + 'cm;height:' + svgCm + 'cm;display:block" shape-rendering="crispEdges" ');
       html += '<div class="sheet-cell">' + svg +
-        '<div class="sheet-label"><span class="sheet-arrow">&#8593; up</span> MARKER ' + id +
-        ' &nbsp;·&nbsp; ' + cm + ' cm</div></div>';
+        '<div class="sheet-label">↑ Up &nbsp; Marker ' + id + ' &nbsp; ' + cm + ' cm</div></div>';
     });
     $('sheet').innerHTML = html;
     // A4 printable width is 19 cm (10 mm margins). Never let the browser shrink-to-fit:
@@ -1637,16 +1895,21 @@ if (typeof module !== 'undefined') module.exports = MT;
     $('camGroup').hidden = file;
     $('camBtn').hidden = file;
     $('fileGroup').hidden = !file;
+    $('rateGroup').hidden = !file;
+    $('trackBtn').hidden = !file;
+    $('progress').hidden = !file;
     if (file) {
       stopCamera();
       video.srcObject = null;
       $('recBtn').disabled = true;
       $('mirror').checked = false; S.mirror = false;     // a filmed clip is seen as the audience sees it
+      $('detail').value = '1920'; S.detW = 1920;         // no real-time limit: track at full resolution
       setStatus('Choose a video file.');
     } else {
       cancelVideoJob();
       video.pause(); video.removeAttribute('src'); video.load();
       $('mirror').checked = true; S.mirror = true;
+      $('detail').value = '640'; S.detW = 640;           // live camera: keep it fast
       setStatus('Start the camera, then hold markers up to it.');
     }
     S.live = {}; S.trails = {};
@@ -1703,9 +1966,10 @@ if (typeof module !== 'undefined') module.exports = MT;
     var dur = video.duration;
     var n = Math.floor(dur * rate + 1e-6) + 1;
     var job = { cancel: false }, store = {};
-    S.fileJob = job;
+    S.fileJob = job; S.trackPct = 0;
     S.live = {}; S.trails = {};
     $('trackBtn').textContent = 'Cancel';
+    $('trackBtn').classList.remove('primary');
     $('source').disabled = true; $('videoFile').disabled = true;
     for (var i = 0; i < n; i++) {
       if (job.cancel) break;
@@ -1714,11 +1978,13 @@ if (typeof module !== 'undefined') module.exports = MT;
       detectFrame(performance.now(), store, t);
       if (i % 5 === 0 || i === n - 1) {
         $('progress').value = (i + 1) / n;
+        S.trackPct = Math.round(100 * (i + 1) / n);
         setStatus('Tracking… ' + Math.round(100 * (i + 1) / n) + '%');
       }
     }
     S.fileJob = null;
     $('trackBtn').textContent = 'Track video';
+    $('trackBtn').classList.add('primary');
     $('source').disabled = false; $('videoFile').disabled = false;
     if (job.cancel) { setStatus('Tracking cancelled.'); $('progress').value = 0; return; }
     var take = {
@@ -1730,7 +1996,7 @@ if (typeof module !== 'undefined') module.exports = MT;
     S.takes.push(take);
     renderTakes();
     selectTake(S.takes.length - 1);
-    setStatus('Tracked ' + n + ' frames. Check the take on the right, then export.');
+    setStatus('Tracked ' + n + ' frames. Check the take in the output view, then export.');
   }
   $('trackBtn').addEventListener('click', trackVideo);
   $('mirror').addEventListener('change', function () { S.mirror = this.checked; S.trails = {}; });
@@ -1775,56 +2041,71 @@ if (typeof module !== 'undefined') module.exports = MT;
   }
 
   /* =========================================================
-     DRAW — camera view (left)
+     DRAW — camera view: greyscale image, ink outlines on a paper halo
      ========================================================= */
+  function fitCanvas(c, aspect) {
+    var w = c.clientWidth, h = Math.round(w * aspect), d = window.devicePixelRatio || 1;
+    if (c.width !== Math.round(w * d) || c.height !== Math.round(h * d)) {
+      c.width = Math.round(w * d); c.height = Math.round(h * d); c.style.height = h + 'px';
+    }
+    var ctx = c.getContext('2d'); ctx.setTransform(d, 0, 0, d, 0, 0);
+    return { w: w, h: h, ctx: ctx };
+  }
+  function label(ctx, text, x, y, colour) {
+    ctx.font = '400 12px ' + FONT;
+    var w = ctx.measureText(text).width;
+    ctx.fillStyle = PAPER; ctx.fillRect(x - 3, y - 10, w + 6, 14);
+    ctx.fillStyle = colour; ctx.fillText(text, x, y);
+  }
+
   function drawCam(now) {
     var vw = video.videoWidth, vh = video.videoHeight;
-    var cw = camCanvas.clientWidth, ch = Math.round(cw * (vh ? vh / vw : 9 / 16));
-    if (camCanvas.width !== cw || camCanvas.height !== ch) { camCanvas.width = cw; camCanvas.height = ch; }
-    camCtx.fillStyle = '#0b0b0b'; camCtx.fillRect(0, 0, cw, ch);
-    if (!vw) return;
-    camCtx.save();
-    if (S.mirror) { camCtx.translate(cw, 0); camCtx.scale(-1, 1); }
-    camCtx.globalAlpha = 0.85;
-    camCtx.drawImage(video, 0, 0, cw, ch);
-    camCtx.restore();
+    var C = fitCanvas(camCanvas, vh ? vh / vw : 9 / 16), ctx = C.ctx, cw = C.w, ch = C.h;
+    ctx.fillStyle = TINT; ctx.fillRect(0, 0, cw, ch);
+    if (!vw) {
+      ctx.fillStyle = MID; ctx.font = '400 11px ' + FONT; ctx.textAlign = 'center';
+      ctx.fillText('No source', cw / 2, ch / 2 + 4); ctx.textAlign = 'left';
+      return;
+    }
+    ctx.save();
+    if (S.mirror) { ctx.translate(cw, 0); ctx.scale(-1, 1); }
+    ctx.filter = 'grayscale(1) contrast(1.05)';
+    ctx.drawImage(video, 0, 0, cw, ch);
+    ctx.restore();
+    ctx.filter = 'none';
 
     var t = now / 1000;
     MARKER_IDS.forEach(function (id) {
       var p = S.live[id];
       if (!p || t - p.t > 0.3) return;
       var sx = cw / p.w, sy = ch / p.h;
-      camCtx.strokeStyle = COLOURS[id]; camCtx.lineWidth = 3;
-      camCtx.beginPath();
-      p.corners.forEach(function (c, i) {
-        var x = S.mirror ? cw - c.x * sx : c.x * sx, y = c.y * sy;
-        if (i === 0) camCtx.moveTo(x, y); else camCtx.lineTo(x, y);
-      });
-      camCtx.closePath(); camCtx.stroke();
-      camCtx.fillStyle = COLOURS[id];
-      camCtx.font = '600 16px ui-monospace, Menlo, monospace';
-      camCtx.fillText('M' + id, p.x * cw + 8, p.y * ch - 8);
+      var path = function () {
+        ctx.beginPath();
+        p.corners.forEach(function (c, i) {
+          var x = S.mirror ? cw - c.x * sx : c.x * sx, y = c.y * sy;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.closePath();
+      };
+      path(); ctx.strokeStyle = PAPER; ctx.lineWidth = 4; ctx.stroke();
+      path(); ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.stroke();
+      label(ctx, 'M' + id, p.x * cw + 10, p.y * ch - 10, INK);
     });
 
-    if (S.countdown > 0) bigText(camCtx, cw, ch, String(S.countdown));
-    if (S.rec) {
-      var secs = ((now - S.rec.start) / 1000).toFixed(1);
-      camCtx.fillStyle = '#ff3b3b';
-      camCtx.beginPath(); camCtx.arc(20, 20, 7, 0, Math.PI * 2); camCtx.fill();
-      camCtx.font = '600 15px ui-monospace, Menlo, monospace';
-      camCtx.fillText('REC ' + secs + ' s', 34, 25);
+    if (S.countdown > 0) {
+      ctx.fillStyle = 'rgba(250,250,250,0.82)'; ctx.fillRect(0, 0, cw, ch);
+      ctx.fillStyle = INK; ctx.font = '400 ' + Math.round(ch * 0.36) + 'px ' + FONT;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(S.countdown), cw / 2, ch / 2);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     }
-  }
-  function bigText(ctx, w, h, s) {
-    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#ffd400'; ctx.font = '700 ' + Math.round(h * 0.4) + 'px ui-monospace, Menlo, monospace';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(s, w / 2, h / 2);
-    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    if (S.rec) {
+      ctx.fillStyle = SIGNAL; ctx.fillRect(12, 12, 6, 6);
+    }
   }
 
   /* =========================================================
-     DRAW — C4D view (right): exactly what the export will contain
+     DRAW — output view: exactly what the export will contain
      ========================================================= */
   function exportOpts() {
     return {
@@ -1836,31 +2117,29 @@ if (typeof module !== 'undefined') module.exports = MT;
   }
 
   function drawStage(now) {
-    var cw = stage.clientWidth, aspect = S.aspect || 9 / 16, ch = Math.round(cw * aspect);
-    if (stage.width !== cw || stage.height !== ch) { stage.width = cw; stage.height = ch; }
+    var aspect = S.aspect || 9 / 16;
+    var C = fitCanvas(stage, aspect), ctx = C.ctx, cw = C.w, ch = C.h;
     var o = exportOpts(), Wcm = o.widthCm, Hcm = Wcm * aspect;
-    var px = cw / Wcm;                                         // pixels per cm
-    stCtx.fillStyle = '#101010'; stCtx.fillRect(0, 0, cw, ch);
+    var px = cw / Wcm;                                          // pixels per cm
+    ctx.fillStyle = PAPER; ctx.fillRect(0, 0, cw, ch);
 
-    // grid every 10 cm, axes through centre
-    stCtx.lineWidth = 1;
+    // grid: 10 cm faint, 50 cm stronger, axes in ink — all hairlines
+    var line = function (x1, y1, x2, y2, colour) {
+      ctx.strokeStyle = colour; ctx.lineWidth = 0.5;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    };
     for (var gx = 0; gx <= Wcm / 2; gx += 10) {
-      [cw / 2 + gx * px, cw / 2 - gx * px].forEach(function (x) {
-        stCtx.strokeStyle = gx === 0 ? '#555' : (gx % 50 === 0 ? '#2e2e2e' : '#1d1d1d');
-        stCtx.beginPath(); stCtx.moveTo(x, 0); stCtx.lineTo(x, ch); stCtx.stroke();
-      });
+      var cx = gx === 0 ? INK : (gx % 50 === 0 ? 'rgba(10,10,10,0.28)' : 'rgba(10,10,10,0.09)');
+      line(cw / 2 + gx * px, 0, cw / 2 + gx * px, ch, cx);
+      if (gx) line(cw / 2 - gx * px, 0, cw / 2 - gx * px, ch, cx);
     }
     for (var gy = 0; gy <= Hcm / 2; gy += 10) {
-      [ch / 2 + gy * px, ch / 2 - gy * px].forEach(function (y) {
-        stCtx.strokeStyle = gy === 0 ? '#555' : (gy % 50 === 0 ? '#2e2e2e' : '#1d1d1d');
-        stCtx.beginPath(); stCtx.moveTo(0, y); stCtx.lineTo(cw, y); stCtx.stroke();
-      });
+      var cy = gy === 0 ? INK : (gy % 50 === 0 ? 'rgba(10,10,10,0.28)' : 'rgba(10,10,10,0.09)');
+      line(0, ch / 2 + gy * px, cw, ch / 2 + gy * px, cy);
+      if (gy) line(0, ch / 2 - gy * px, cw, ch / 2 - gy * px, cy);
     }
-    stCtx.fillStyle = '#666'; stCtx.font = '11px ui-monospace, Menlo, monospace';
-    stCtx.fillText(Wcm + ' × ' + Math.round(Hcm) + ' cm · grid 10 cm', 8, ch - 8);
 
     var poses = {};
-    var label = 'LIVE';
     if (S.play) {
       var P = S.play;
       if (P.playing) {
@@ -1873,7 +2152,6 @@ if (typeof module !== 'undefined') module.exports = MT;
         var m = P.packed.markers[id], f = P.frame;
         poses[id] = { xc: m.x[f], yc: m.y[f], rot: m.rot[f], seen: m.seen[f] };
       });
-      label = P.take.name + ' · frame ' + P.frame + ' / ' + (P.packed.frames - 1);
     } else {
       var t = now / 1000;
       MARKER_IDS.forEach(function (id) {
@@ -1881,55 +2159,118 @@ if (typeof module !== 'undefined') module.exports = MT;
         if (!p) return;
         poses[id] = { xc: (p.x - 0.5) * Wcm, yc: (0.5 - p.y) * Hcm, rot: p.rot, seen: (t - p.t) < 0.3 ? 1 : 0 };
       });
-      // trails
-      MARKER_IDS.forEach(function (id) {
+      MARKER_IDS.forEach(function (id) {                        // one-second trails
         var tr = S.trails[id];
         if (!tr || tr.length < 2) return;
-        stCtx.strokeStyle = COLOURS[id]; stCtx.globalAlpha = 0.35; stCtx.lineWidth = 2;
-        stCtx.beginPath();
-        tr.forEach(function (q, i) { var x = q.x * cw, y = q.y * ch; if (i === 0) stCtx.moveTo(x, y); else stCtx.lineTo(x, y); });
-        stCtx.stroke(); stCtx.globalAlpha = 1;
+        ctx.strokeStyle = MID; ctx.lineWidth = 1;
+        ctx.beginPath();
+        tr.forEach(function (q, i) { var x = q.x * cw, y = q.y * ch; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+        ctx.stroke();
       });
     }
 
-    // links between consecutive markers (a simple "rig" to read the performance)
+    // links between consecutive markers: a simple rig to read the performance
     var ids = Object.keys(poses).map(Number).sort(function (a, b) { return a - b; });
-    stCtx.strokeStyle = '#444'; stCtx.lineWidth = 1.5; stCtx.setLineDash([4, 4]);
-    stCtx.beginPath();
+    ctx.strokeStyle = MID; ctx.lineWidth = 0.75; ctx.setLineDash([3, 3]);
+    ctx.beginPath();
     ids.forEach(function (id, i) {
       var q = poses[id], x = cw / 2 + q.xc * px, y = ch / 2 - q.yc * px;
-      if (i === 0) stCtx.moveTo(x, y); else stCtx.lineTo(x, y);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     });
-    stCtx.stroke(); stCtx.setLineDash([]);
+    ctx.stroke(); ctx.setLineDash([]);
 
     ids.forEach(function (id) {
       var q = poses[id], x = cw / 2 + q.xc * px, y = ch / 2 - q.yc * px;
-      var r = Math.max(10, 7 * px), a = q.rot * Math.PI / 180;    // anticlockwise +, y up
-      stCtx.strokeStyle = q.seen ? COLOURS[id] : '#ff3b3b';
-      stCtx.lineWidth = 2.5;
-      stCtx.beginPath(); stCtx.arc(x, y, r, 0, Math.PI * 2); stCtx.stroke();
-      stCtx.beginPath(); stCtx.moveTo(x, y);
-      stCtx.lineTo(x - Math.sin(a) * r * 1.6, y - Math.cos(a) * r * 1.6);   // marker's "up" tick
-      stCtx.stroke();
-      stCtx.fillStyle = q.seen ? COLOURS[id] : '#ff3b3b';
-      stCtx.font = '600 13px ui-monospace, Menlo, monospace';
-      stCtx.fillText('M' + id + (q.seen ? '' : ' lost'), x + r + 4, y + 4);
+      var r = Math.max(9, 6 * px), a = q.rot * Math.PI / 180;     // anticlockwise +, y up
+      var col = q.seen ? INK : SIGNAL;
+      ctx.fillStyle = PAPER; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x, y);
+      ctx.lineTo(x - Math.sin(a) * r * 1.7, y - Math.cos(a) * r * 1.7);   // the marker's "up"
+      ctx.stroke();
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 1.5, 0, Math.PI * 2); ctx.fill();
+      label(ctx, 'M' + id + (q.seen ? '' : ' lost'), x + r + 6, y + 4, col);
     });
 
-    stCtx.fillStyle = S.play ? '#ffd400' : '#888';
-    stCtx.font = '600 12px ui-monospace, Menlo, monospace';
-    stCtx.fillText(label, 8, 16);
+    var cap = Wcm + ' × ' + Math.round(Hcm) + ' cm · grid 10 cm';
+    if (S.play) cap += ' · ' + S.play.take.name + ' · frame ' + S.play.frame + ' of ' + (S.play.packed.frames - 1);
+    var capEl = $('stageCaption');
+    if (capEl.textContent !== cap) capEl.textContent = cap;
   }
 
-  /* ---------- status chips ---------- */
+  /* ---------- marker rows (metadata column) ---------- */
+  var lastRows = '';
   function drawChips(now) {
     var t = now / 1000, html = '';
     MARKER_IDS.forEach(function (id) {
-      var p = S.live[id], cls = 'chip';
-      if (p && t - p.t < 0.3) cls += ' on'; else if (S.everSeen[id]) cls += ' lost';
-      html += '<span class="' + cls + '" style="--c:' + COLOURS[id] + '">M' + id + '</span>';
+      var p = S.live[id], cls = 'mrow', state = '—';
+      if (p && t - p.t < 0.3) { cls += ' on'; state = ''; }
+      else if (S.everSeen[id]) { cls += ' lost'; state = 'lost'; }
+      html += '<div class="' + cls + '"><span>M' + id + '</span><b>' + state + '</b></div>';
     });
-    $('chips').innerHTML = html;
+    if (html !== lastRows) { $('chips').innerHTML = html; lastRows = html; }
+    drawReadout(t);
+  }
+
+  /* ---------- readout: x / y in cm and rotation, as the file will store them ---------- */
+  var lastReadout = '';
+  function drawReadout(t) {
+    var o = exportOpts(), Wcm = o.widthCm, Hcm = Wcm * (S.aspect || 9 / 16);
+    var f1 = function (v) { return (v >= 0 ? '' : '−') + Math.abs(v).toFixed(1); };
+    var cols = MARKER_IDS.map(function (id) {
+      var p = S.live[id];
+      if (S.play && S.play.packed.markers[id]) {
+        var m = S.play.packed.markers[id], f = S.play.frame;
+        return { cls: m.seen[f] ? 'on' : 'lost', v: [f1(m.x[f]), f1(m.y[f]), f1(m.rot[f])] };
+      }
+      if (!S.play && p) {
+        return { cls: (t - p.t < 0.3) ? 'on' : 'lost', v: [f1((p.x - 0.5) * Wcm), f1((0.5 - p.y) * Hcm), f1(p.rot)] };
+      }
+      return { cls: '', v: ['—', '—', '—'] };
+    });
+    var html = '<tr>' + cols.map(function (c, i) { return '<th class="' + c.cls + '">M' + MARKER_IDS[i] + '</th>'; }).join('') + '</tr>';
+    for (var r = 0; r < 3; r++) {
+      html += '<tr>' + cols.map(function (c) { return '<td class="' + c.cls + '">' + c.v[r] + '</td>'; }).join('') + '</tr>';
+    }
+    if (html !== lastReadout) { $('readout').innerHTML = html; lastReadout = html; }
+  }
+
+  /* ---------- mode label: rolls when the state changes ---------- */
+  var modeKey = null;
+  function currentMode(now) {
+    if (S.fileJob) return { key: 'track', text: 'Tracking ' + (S.trackPct || 0) + '%' };
+    if (S.countdown > 0) return { key: 'count', text: 'Starts in ' + S.countdown };
+    if (S.rec) return { key: 'rec', text: 'Rec ' + ((now - S.rec.start) / 1000).toFixed(1) + ' s' };
+    if (S.play) return { key: 'play:' + S.play.take.name, text: S.play.take.name.replace(/ \(.*\)$/, '') };
+    if (S.running) return { key: 'live', text: 'Live' };
+    if (video.src && video.videoWidth) return { key: 'file', text: 'Video loaded' };
+    return { key: 'none', text: 'No source' };
+  }
+  function drawMode(now) {
+    var m = currentMode(now), box = $('mode');
+    box.className = 'mode meta' + (m.key === 'rec' ? ' rec' : '');
+    if (m.key === modeKey) {
+      var cur = box.querySelector('span:last-child');
+      if (cur && cur.textContent !== m.text) cur.textContent = m.text;
+      return;
+    }
+    var order = ['none', 'file', 'live', 'track', 'count', 'rec', 'play'];
+    var dir = order.indexOf(m.key.split(':')[0]) >= order.indexOf(String(modeKey).split(':')[0]) ? 1 : -1;
+    var old = box.querySelector('span:last-child');
+    var next = document.createElement('span');
+    next.textContent = m.text;
+    next.style.transform = 'translateY(' + (dir * 100) + '%)';
+    box.appendChild(next);
+    next.getBoundingClientRect();
+    next.style.transform = 'translateY(0)';
+    if (old) {
+      old.style.transform = 'translateY(' + (-dir * 100) + '%)';
+      var gone = function () { if (old.parentNode) old.remove(); };
+      old.addEventListener('transitionend', gone, { once: true });
+      setTimeout(gone, 600);
+    }
+    modeKey = m.key;
   }
 
   /* =========================================================
@@ -1945,7 +2286,7 @@ if (typeof module !== 'undefined') module.exports = MT;
       if (S.countdown <= 0) {
         clearInterval(tick);
         S.rec = { start: performance.now(), samples: {} };
-        $('recBtn').textContent = '■ Stop';
+        $('recBtn').textContent = 'Stop';
         $('recBtn').classList.add('recording');
         $('recBtn').disabled = false;
       }
@@ -1960,7 +2301,7 @@ if (typeof module !== 'undefined') module.exports = MT;
       samples: S.rec.samples
     };
     S.rec = null;
-    $('recBtn').textContent = '● Record';
+    $('recBtn').textContent = 'Record';
     $('recBtn').classList.remove('recording');
     S.takes.push(take);
     renderTakes();
@@ -1978,11 +2319,11 @@ if (typeof module !== 'undefined') module.exports = MT;
     S.takes.forEach(function (tk, i) {
       var ids = Object.keys(tk.samples).map(function (k) { return 'M' + k; }).join(' ') || 'no markers';
       var active = S.play && S.play.take === tk ? ' active' : '';
-      html += '<div class="take' + active + '" data-i="' + i + '"><b>' + tk.name + '</b>' +
-        '<span>' + tk.duration.toFixed(1) + ' s · ' + ids + '</span></div>';
+      html += '<div class="trow' + active + '" data-i="' + i + '" role="button" tabindex="0">' +
+        '<span>' + tk.name + '</span><span>' + tk.duration.toFixed(1) + ' s · ' + ids + '</span></div>';
     });
-    $('takes').innerHTML = html || '<div class="muted">No takes yet.</div>';
-    Array.prototype.forEach.call(document.querySelectorAll('.take'), function (el) {
+    $('takes').innerHTML = html || '<div class="empty">No takes yet</div>';
+    Array.prototype.forEach.call(document.querySelectorAll('.trow'), function (el) {
       el.addEventListener('click', function () { selectTake(+el.getAttribute('data-i')); });
     });
   }
@@ -1993,7 +2334,7 @@ if (typeof module !== 'undefined') module.exports = MT;
     var packed = MT.pack(tk, exportOpts());
     S.play = { take: tk, packed: packed, frame: 0, playing: true, last: performance.now(), acc: 0 };
     $('scrub').max = packed.frames - 1; $('scrub').value = 0;
-    $('playPanel').hidden = false;
+    $('playPanel').classList.remove('off');
     $('playBtn').textContent = 'Pause';
     renderTakes();
     reportTake(packed);
@@ -2006,7 +2347,11 @@ if (typeof module !== 'undefined') module.exports = MT;
     $('scrub').max = S.play.packed.frames - 1;
     reportTake(S.play.packed);
   }
-  function stopPlayback() { S.play = null; $('playPanel').hidden = true; renderTakes(); }
+  function stopPlayback() {
+    S.play = null; $('playPanel').classList.add('off');
+    $('takeInfo').textContent = 'No take selected';
+    renderTakes();
+  }
   function reportTake(p) {
     var lines = Object.keys(p.markers).map(function (id) {
       var s = p.markers[id].seen, n = s.reduce(function (a, b) { return a + b; }, 0);
@@ -2053,6 +2398,7 @@ if (typeof module !== 'undefined') module.exports = MT;
     drawCam(now);
     drawStage(now);
     drawChips(now);
+    drawMode(now);
     requestAnimationFrame(loop);
   }
 
