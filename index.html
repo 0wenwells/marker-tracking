@@ -227,6 +227,18 @@ progress::-moz-progress-bar { background: var(--fg); }
 
 .tips .desc { padding-right: var(--inset-r); }
 
+/* colour slots */
+.slot .sw { width: 12px; height: 12px; border: var(--line-soft); flex: none; }
+.slot .sw.set { border-color: transparent; }
+.slot .name { flex: 1; }
+.slot .name small { color: var(--mid); font-size: var(--t-s); margin-left: 8px; }
+.slot.picking { background: var(--fg); color: var(--bg); }
+.slot.picking .name small { color: var(--tint); }
+.link { font: inherit; font-size: var(--t-m); color: inherit; background: none; border: none; padding: 0; cursor: pointer; }
+.link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.link:disabled { color: var(--mid); cursor: default; text-decoration: none; }
+#cam.pick { cursor: crosshair; }
+
 video { display: none; }
 #sheet { display: none; }
 [hidden] { display: none !important; }
@@ -319,20 +331,40 @@ video { display: none; }
     </div>
   </section>
 
-  <!-- 01 MARKERS -->
+  <!-- 01 TRACK -->
   <section class="band grid cells step">
-    <div class="meta"><span class="num">01</span><span>Markers</span></div>
+    <div class="meta"><span class="num">01</span><span>Track</span></div>
     <div class="cell">
-      <p class="desc">Print at <b>100% / Actual size</b>, not “Fit to page”. Check one black square with a ruler.</p>
-      <p class="desc">Use matt paper and mount on card so the markers stay flat. Keep the white border.</p>
+      <div id="markersDesc">
+        <p class="desc"><b>Printed markers:</b> 8 fixed IDs with rotation built in. They need to roughly face the camera and stay sharp.</p>
+        <p class="desc">Print at <b>100% / Actual size</b>, not “Fit to page”. Check one black square with a ruler. Use matt paper, mount on card, keep the white border.</p>
+      </div>
+      <div id="ballsDesc" hidden>
+        <p class="desc"><b>Coloured balls:</b> look the same from every angle and survive blur. Up to 6 colours. One ball gives position only.</p>
+        <p class="desc"><b>Wands:</b> pair two balls on a stick for rotation. Pairs are B0+B1, B2+B3, B4+B5. Upright, with the second ball on top, is 0°.</p>
+      </div>
     </div>
     <div class="rows">
-      <div class="row"><label for="markerSize">Black square size</label>
+      <div class="row"><label for="trackType">Track</label>
+        <select id="trackType">
+          <option value="markers">Printed markers</option>
+          <option value="balls">Coloured balls</option>
+        </select>
+      </div>
+      <div class="row" id="markerRow"><label for="markerSize">Black square size</label>
         <select id="markerSize">
           <option value="6">6 cm · 2 pages</option>
           <option value="8" selected>8 cm · 4 pages</option>
           <option value="10">10 cm · 4 pages</option>
           <option value="12">12 cm · 8 pages</option>
+        </select>
+      </div>
+      <div class="row" id="wandsRow" hidden><label for="wands">Pair balls as wands</label><input type="checkbox" id="wands"></div>
+      <div class="row" id="tolRow" hidden><label for="tol">Colour tolerance</label>
+        <select id="tol">
+          <option value="tight">Tight</option>
+          <option value="normal" selected>Normal</option>
+          <option value="loose">Loose</option>
         </select>
       </div>
     </div>
@@ -379,6 +411,19 @@ video { display: none; }
       <button class="btn primary" id="camBtn">Start camera</button>
       <button class="btn primary" id="trackBtn" disabled hidden>Track video</button>
       <progress id="progress" value="0" max="1" hidden></progress>
+    </div>
+  </section>
+
+  <!-- COLOURS (ball mode only) -->
+  <section class="band grid cells step" id="coloursBand" hidden>
+    <div class="meta"><span class="num">03</span><span>Colours</span></div>
+    <div class="cell">
+      <p class="desc">Start the source first. Press <b>Pick</b>, then click the ball in the camera view. Repeat for each ball.</p>
+      <p class="desc">On the camera, <b>lock white balance and exposure</b>. Pick colours under the light you will perform in. Colours are remembered in this browser.</p>
+    </div>
+    <div class="rows slots" id="slots"></div>
+    <div class="actions">
+      <button class="btn" id="clearColours">Clear all colours</button>
     </div>
   </section>
 
@@ -1815,8 +1860,15 @@ if (typeof module !== 'undefined') module.exports = MT;
     rec: null,           // {start, samples:{id:[...]}}
     countdown: 0,
     takes: [],
-    play: null           // {take, packed, frame, playing, last}
+    play: null,          // {take, packed, frame, playing, last}
+    track: 'markers',    // 'markers' | 'balls'
+    balls: [null, null, null, null, null, null],   // calibrated colours {h,s,v,rgb}
+    tol: 'normal',
+    wands: false,
+    picking: -1
   };
+  var BALL_SLOTS = 6;
+  var TOLS = { tight: { hue: 9, sat: 0.55 }, normal: { hue: 14, sat: 0.4 }, loose: { hue: 22, sat: 0.28 } };
 
   var video = $('video');
   var camCanvas = $('cam'), camCtx = camCanvas.getContext('2d');
@@ -1991,7 +2043,8 @@ if (typeof module !== 'undefined') module.exports = MT;
       name: 'Take ' + String(S.takes.length + 1).padStart(2, '0') + ' (' + S.fileName + ')',
       duration: (n - 1) / rate,
       aspect: S.aspect || 9 / 16,
-      samples: store
+      samples: store,
+      prefix: hname(0).charAt(0)
     };
     S.takes.push(take);
     renderTakes();
@@ -2010,25 +2063,22 @@ if (typeof module !== 'undefined') module.exports = MT;
     var vw = video.videoWidth, vh = video.videoHeight;
     if (!vw) return;
     var w = Math.min(S.detW, vw), h = Math.round(w * vh / vw);
-    if (work.width !== w) { work.width = w; work.height = h; }
+    if (work.width !== w || work.height !== h) { work.width = w; work.height = h; }
     workCtx.drawImage(video, 0, 0, w, h);
     var img = workCtx.getImageData(0, 0, w, h);
-    var found = detector.detect(img);
+    var found = S.track === 'balls' ? detectBalls(img, w, h) : detectMarkers(img, w, h);
     var t = now / 1000;
-    var seenNow = {};
-    found.forEach(function (m) {
-      if (MARKER_IDS.indexOf(m.id) < 0 || seenNow[m.id]) return;
-      seenNow[m.id] = true;
-      var p = MT.measure(m.corners, w, h, S.mirror);
-      p.t = t; p.corners = m.corners; p.w = w; p.h = h;
-      S.live[m.id] = p;
-      S.everSeen[m.id] = true;
-      var tr = S.trails[m.id] || (S.trails[m.id] = []);
+    found.forEach(function (r) {
+      var p = r.p;
+      p.t = t; p.w = w; p.h = h;
+      S.live[r.id] = p;
+      S.everSeen[r.id] = true;
+      var tr = S.trails[r.id] || (S.trails[r.id] = []);
       tr.push({ x: p.x, y: p.y, t: t });
       while (tr.length && t - tr[0].t > 1.0) tr.shift();
       var dest = store || (S.rec ? S.rec.samples : null);
       if (dest) {
-        var arr = dest[m.id] || (dest[m.id] = []);
+        var arr = dest[r.id] || (dest[r.id] = []);
         var tt = (recT !== undefined) ? recT : (now - S.rec.start) / 1000;
         arr.push({
           t: Math.round(tt * 10000) / 10000,
@@ -2039,6 +2089,212 @@ if (typeof module !== 'undefined') module.exports = MT;
     });
     S.aspect = h / w;
   }
+
+  /* ---------- printed markers ---------- */
+  function detectMarkers(img, w, h) {
+    var out = [], seen = {};
+    detector.detect(img).forEach(function (m) {
+      if (MARKER_IDS.indexOf(m.id) < 0 || seen[m.id]) return;
+      seen[m.id] = true;
+      var p = MT.measure(m.corners, w, h, S.mirror);
+      p.kind = 'marker'; p.corners = m.corners;
+      out.push({ id: m.id, p: p });
+    });
+    return out;
+  }
+
+  /* ---------- coloured balls ----------
+     Stages: HSV (once per frame) → MASK (per colour: hue near, saturated enough)
+             → BLOB (largest connected patch) → CENTRE (mean of its pixels)
+             → HANDLE (one ball, or a wand pair with rotation)
+     A blurred ball is a paler streak of the same hue, so it still passes the mask;
+     its centre is where the ball was half way through the exposure. */
+  var HB = null, SB = null, VB = null, MB = null, STK = null;
+  function rgbToHsv(r, g, b) {
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, hh = 0;
+    if (d > 0) {
+      if (mx === r) hh = ((g - b) / d) % 6;
+      else if (mx === g) hh = (b - r) / d + 2;
+      else hh = (r - g) / d + 4;
+      hh *= 60; if (hh < 0) hh += 360;
+    }
+    return { h: hh, s: mx ? d / mx : 0, v: mx / 255 };
+  }
+
+  function detectBalls(img, w, h) {
+    var n = w * h, d = img.data;
+    if (!HB || HB.length !== n) {
+      HB = new Float32Array(n); SB = new Float32Array(n); VB = new Float32Array(n);
+      MB = new Uint8Array(n); STK = new Int32Array(n);
+    }
+    for (var i = 0, j = 0; i < n; i++, j += 4) {
+      var c = rgbToHsv(d[j], d[j + 1], d[j + 2]);
+      HB[i] = c.h; SB[i] = c.s; VB[i] = c.v;
+    }
+    var tol = TOLS[S.tol] || TOLS.normal;
+    var minArea = Math.max(6, Math.round(10 * (w / 640) * (w / 640)));
+    var found = [];
+    for (var k = 0; k < BALL_SLOTS; k++) {
+      var col = S.balls[k];
+      if (!col) { found.push(null); continue; }
+      var satMin = Math.max(0.16, col.s * tol.sat);
+      for (i = 0; i < n; i++) {
+        var dh = Math.abs(HB[i] - col.h); if (dh > 180) dh = 360 - dh;
+        MB[i] = (dh <= tol.hue && SB[i] >= satMin && VB[i] >= 0.12) ? 1 : 0;
+      }
+      // largest connected patch (4-neighbour flood fill)
+      var best = null;
+      for (i = 0; i < n; i++) {
+        if (MB[i] !== 1) continue;
+        var top = 0, cnt = 0, sx = 0, sy = 0;
+        STK[top++] = i; MB[i] = 2;
+        while (top) {
+          var q = STK[--top], qx = q % w, qy = (q - qx) / w;
+          cnt++; sx += qx; sy += qy;
+          if (qx > 0 && MB[q - 1] === 1) { MB[q - 1] = 2; STK[top++] = q - 1; }
+          if (qx < w - 1 && MB[q + 1] === 1) { MB[q + 1] = 2; STK[top++] = q + 1; }
+          if (qy > 0 && MB[q - w] === 1) { MB[q - w] = 2; STK[top++] = q - w; }
+          if (qy < h - 1 && MB[q + w] === 1) { MB[q + w] = 2; STK[top++] = q + w; }
+        }
+        if (cnt >= minArea && (!best || cnt > best.n)) best = { n: cnt, x: sx / cnt + 0.5, y: sy / cnt + 0.5 };
+      }
+      found.push(best ? { x: best.x, y: best.y, r: Math.sqrt(best.n / Math.PI) } : null);
+    }
+
+    var out = [];
+    var mx = function (px) { return S.mirror ? 1 - px / w : px / w; };
+    if (!S.wands) {
+      found.forEach(function (b, id) {
+        if (!b) return;
+        out.push({ id: id, p: { x: mx(b.x), y: b.y / h, rot: 0, size: 2 * b.r / w, kind: 'ball', balls: [b] } });
+      });
+    } else {
+      for (var pr = 0; pr < BALL_SLOTS / 2; pr++) {
+        var A = found[pr * 2], B = found[pr * 2 + 1];
+        if (!A || !B) continue;
+        var dx = (B.x - A.x) * (S.mirror ? -1 : 1), dy = -(B.y - A.y);       // pixels, y up
+        var rot = Math.atan2(-dx, dy) * 180 / Math.PI;                       // 0 = second ball on top
+        out.push({ id: pr, p: {
+          x: mx((A.x + B.x) / 2), y: (A.y + B.y) / 2 / h, rot: rot,
+          size: Math.hypot(B.x - A.x, B.y - A.y) / w, kind: 'wand', balls: [A, B]
+        } });
+      }
+    }
+    return out;
+  }
+
+  /* ---------- names: M = marker, B = ball, W = wand ---------- */
+  function hname(id) { return (S.track === 'markers' ? 'M' : (S.wands ? 'W' : 'B')) + id; }
+  function handleIds() {
+    if (S.track === 'markers') return MARKER_IDS;
+    return S.wands ? [0, 1, 2] : [0, 1, 2, 3, 4, 5];
+  }
+
+  /* =========================================================
+     01. TRACK — markers or balls; 03. COLOURS — calibration
+     ========================================================= */
+  function savePrefs() {
+    try { localStorage.setItem('markerTake.balls', JSON.stringify({ balls: S.balls, tol: S.tol, wands: S.wands, track: S.track })); } catch (e) {}
+  }
+  function loadPrefs() {
+    try {
+      var d = JSON.parse(localStorage.getItem('markerTake.balls') || 'null');
+      if (!d) return;
+      if (Array.isArray(d.balls)) S.balls = d.balls.slice(0, BALL_SLOTS).concat([null, null, null, null, null, null]).slice(0, BALL_SLOTS);
+      if (TOLS[d.tol]) S.tol = d.tol;
+      S.wands = !!d.wands;
+      if (d.track === 'balls') S.track = 'balls';
+    } catch (e) {}
+  }
+
+  function resetLive() { S.live = {}; S.trails = {}; S.everSeen = {}; lastRows = ''; lastReadout = ''; }
+
+  function applyTrack() {
+    var balls = S.track === 'balls';
+    $('trackType').value = S.track;
+    $('markersDesc').hidden = balls; $('ballsDesc').hidden = !balls;
+    $('markerRow').hidden = balls; $('printBtn').hidden = balls;
+    $('wandsRow').hidden = !balls; $('tolRow').hidden = !balls;
+    $('wands').checked = S.wands; $('tol').value = S.tol;
+    $('coloursBand').hidden = !balls;
+    renumberSteps();
+    renderSlots();
+  }
+  function renumberSteps() {
+    var nth = 0;
+    Array.prototype.forEach.call(document.querySelectorAll('.step:not(.tips)'), function (b) {
+      if (b.hidden) return;
+      nth++;
+      b.querySelector('.num').textContent = String(nth).padStart(2, '0');
+    });
+  }
+  $('trackType').addEventListener('change', function () {
+    stopPlayback(); S.track = this.value; S.picking = -1; resetLive(); applyTrack(); savePrefs();
+  });
+  $('wands').addEventListener('change', function () { stopPlayback(); S.wands = this.checked; resetLive(); renderSlots(); savePrefs(); });
+  $('tol').addEventListener('change', function () { S.tol = this.value; savePrefs(); });
+
+  function renderSlots() {
+    var html = '';
+    for (var k = 0; k < BALL_SLOTS; k++) {
+      var c = S.balls[k];
+      var pair = S.wands ? ' <small>W' + Math.floor(k / 2) + (k % 2 ? ' top' : ' bottom') + '</small>' : '';
+      html += '<div class="row slot' + (S.picking === k ? ' picking' : '') + '">' +
+        '<span class="sw' + (c ? ' set' : '') + '"' + (c ? ' style="background:' + c.rgb + '"' : '') + '></span>' +
+        '<span class="name">B' + k + pair + '</span>' +
+        '<button class="link" data-pick="' + k + '">' + (S.picking === k ? 'Click the ball…' : (c ? 'Re-pick' : 'Pick')) + '</button>' +
+        (c ? '<button class="link" data-clear="' + k + '">Clear</button>' : '') + '</div>';
+    }
+    $('slots').innerHTML = html;
+  }
+  $('slots').addEventListener('click', function (e) {
+    var pk = e.target.getAttribute('data-pick'), cl = e.target.getAttribute('data-clear');
+    if (pk !== null) {
+      if (!video.videoWidth) { setStatus('Start the camera or load a video first (step 02).', true); return; }
+      S.picking = (S.picking === +pk) ? -1 : +pk;
+      camCanvas.classList.toggle('pick', S.picking >= 0);
+      if (S.picking >= 0) setStatus('Click the centre of ball B' + pk + ' in the camera view.');
+      renderSlots();
+    }
+    if (cl !== null) { S.balls[+cl] = null; resetLive(); renderSlots(); savePrefs(); }
+  });
+  $('clearColours').addEventListener('click', function () {
+    S.balls = [null, null, null, null, null, null]; S.picking = -1; resetLive(); renderSlots(); savePrefs();
+  });
+
+  // Pick: sample a small patch around the click from the current frame
+  camCanvas.addEventListener('click', function (e) {
+    if (S.picking < 0 || !video.videoWidth) return;
+    var rect = camCanvas.getBoundingClientRect();
+    var u = (e.clientX - rect.left) / rect.width, v = (e.clientY - rect.top) / rect.height;
+    if (S.mirror) u = 1 - u;
+    var w = Math.min(S.detW, video.videoWidth), h = Math.round(w * video.videoHeight / video.videoWidth);
+    if (work.width !== w || work.height !== h) { work.width = w; work.height = h; }
+    workCtx.drawImage(video, 0, 0, w, h);
+    var R = Math.max(2, Math.round(w / 320));
+    var cx = Math.round(u * w), cy = Math.round(v * h);
+    var d = workCtx.getImageData(Math.max(0, cx - R), Math.max(0, cy - R), 2 * R + 1, 2 * R + 1).data;
+    var r = 0, g = 0, b = 0, n = 0;
+    for (var i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+    r /= n; g /= n; b /= n;
+    var c = rgbToHsv(r, g, b);
+    var k = S.picking;
+    if (c.s < 0.22 || c.v < 0.15) {
+      setStatus('That colour is too grey or dark to track. Click the brightest part of the ball, or use a more vivid ball.', true);
+      return;
+    }
+    for (var o = 0; o < BALL_SLOTS; o++) {
+      var oc = S.balls[o];
+      if (o === k || !oc) continue;
+      var dh = Math.abs(oc.h - c.h); if (dh > 180) dh = 360 - dh;
+      if (dh < 2 * (TOLS[S.tol] || TOLS.normal).hue) setStatus('Warning: B' + k + ' is close in colour to B' + o + '. They may be confused.', true);
+    }
+    S.balls[k] = { h: +c.h.toFixed(1), s: +c.s.toFixed(3), v: +c.v.toFixed(3),
+      rgb: 'rgb(' + Math.round(r) + ',' + Math.round(g) + ',' + Math.round(b) + ')' };
+    if (!/Warning/.test($('status').textContent)) setStatus('B' + k + ' set. Pick the next ball, or start performing.');
+    S.picking = -1; camCanvas.classList.remove('pick');
+    resetLive(); renderSlots(); savePrefs();
+  });
 
   /* =========================================================
      DRAW — camera view: greyscale image, ink outlines on a paper halo
@@ -2079,6 +2335,19 @@ if (typeof module !== 'undefined') module.exports = MT;
       var p = S.live[id];
       if (!p || t - p.t > 0.3) return;
       var sx = cw / p.w, sy = ch / p.h;
+      if (p.kind === 'ball' || p.kind === 'wand') {
+        var pts = p.balls.map(function (b) { return { x: S.mirror ? cw - b.x * sx : b.x * sx, y: b.y * sy, r: Math.max(5, b.r * sx) }; });
+        if (pts.length === 2) {
+          ctx.strokeStyle = PAPER; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[1].x, pts[1].y); ctx.stroke();
+          ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[1].x, pts[1].y); ctx.stroke();
+        }
+        pts.forEach(function (q) {
+          ctx.strokeStyle = PAPER; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(q.x, q.y, q.r + 2, 0, Math.PI * 2); ctx.stroke();
+          ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(q.x, q.y, q.r + 2, 0, Math.PI * 2); ctx.stroke();
+        });
+        label(ctx, hname(id), p.x * cw + 12, p.y * ch - 12, INK);
+        return;
+      }
       var path = function () {
         ctx.beginPath();
         p.corners.forEach(function (c, i) {
@@ -2089,9 +2358,10 @@ if (typeof module !== 'undefined') module.exports = MT;
       };
       path(); ctx.strokeStyle = PAPER; ctx.lineWidth = 4; ctx.stroke();
       path(); ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.stroke();
-      label(ctx, 'M' + id, p.x * cw + 10, p.y * ch - 10, INK);
+      label(ctx, hname(id), p.x * cw + 10, p.y * ch - 10, INK);
     });
 
+    if (S.picking >= 0) label(ctx, 'Click ball B' + S.picking, 12, ch - 12, INK);
     if (S.countdown > 0) {
       ctx.fillStyle = 'rgba(250,250,250,0.82)'; ctx.fillRect(0, 0, cw, ch);
       ctx.fillStyle = INK; ctx.font = '400 ' + Math.round(ch * 0.36) + 'px ' + FONT;
@@ -2190,7 +2460,7 @@ if (typeof module !== 'undefined') module.exports = MT;
       ctx.lineTo(x - Math.sin(a) * r * 1.7, y - Math.cos(a) * r * 1.7);   // the marker's "up"
       ctx.stroke();
       ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 1.5, 0, Math.PI * 2); ctx.fill();
-      label(ctx, 'M' + id + (q.seen ? '' : ' lost'), x + r + 6, y + 4, col);
+      label(ctx, hname(id) + (q.seen ? '' : ' lost'), x + r + 6, y + 4, col);
     });
 
     var cap = Wcm + ' × ' + Math.round(Hcm) + ' cm · grid 10 cm';
@@ -2205,9 +2475,11 @@ if (typeof module !== 'undefined') module.exports = MT;
     var t = now / 1000, html = '';
     MARKER_IDS.forEach(function (id) {
       var p = S.live[id], cls = 'mrow', state = '—';
+      if (handleIds().indexOf(id) < 0) { html += '<div class="mrow"><span>&nbsp;</span><b></b></div>'; return; }
       if (p && t - p.t < 0.3) { cls += ' on'; state = ''; }
       else if (S.everSeen[id]) { cls += ' lost'; state = 'lost'; }
-      html += '<div class="' + cls + '"><span>M' + id + '</span><b>' + state + '</b></div>';
+      else if (S.track === 'balls' && !S.wands && !S.balls[id]) state = 'no colour';
+      html += '<div class="' + cls + '"><span>' + hname(id) + '</span><b>' + state + '</b></div>';
     });
     if (html !== lastRows) { $('chips').innerHTML = html; lastRows = html; }
     drawReadout(t);
@@ -2229,7 +2501,8 @@ if (typeof module !== 'undefined') module.exports = MT;
       }
       return { cls: '', v: ['—', '—', '—'] };
     });
-    var html = '<tr>' + cols.map(function (c, i) { return '<th class="' + c.cls + '">M' + MARKER_IDS[i] + '</th>'; }).join('') + '</tr>';
+    var hs = handleIds();
+    var html = '<tr>' + cols.map(function (c, i) { return '<th class="' + c.cls + '">' + (hs.indexOf(MARKER_IDS[i]) >= 0 ? hname(MARKER_IDS[i]) : '') + '</th>'; }).join('') + '</tr>';
     for (var r = 0; r < 3; r++) {
       html += '<tr>' + cols.map(function (c) { return '<td class="' + c.cls + '">' + c.v[r] + '</td>'; }).join('') + '</tr>';
     }
@@ -2298,7 +2571,8 @@ if (typeof module !== 'undefined') module.exports = MT;
       name: 'Take ' + String(S.takes.length + 1).padStart(2, '0'),
       duration: (now - S.rec.start) / 1000,
       aspect: S.aspect || 9 / 16,
-      samples: S.rec.samples
+      samples: S.rec.samples,
+      prefix: hname(0).charAt(0)
     };
     S.rec = null;
     $('recBtn').textContent = 'Record';
@@ -2317,7 +2591,8 @@ if (typeof module !== 'undefined') module.exports = MT;
   function renderTakes() {
     var html = '';
     S.takes.forEach(function (tk, i) {
-      var ids = Object.keys(tk.samples).map(function (k) { return 'M' + k; }).join(' ') || 'no markers';
+      var pre = tk.prefix || 'M';
+      var ids = Object.keys(tk.samples).map(function (k) { return pre + k; }).join(' ') || 'nothing tracked';
       var active = S.play && S.play.take === tk ? ' active' : '';
       html += '<div class="trow' + active + '" data-i="' + i + '" role="button" tabindex="0">' +
         '<span>' + tk.name + '</span><span>' + tk.duration.toFixed(1) + ' s · ' + ids + '</span></div>';
@@ -2356,7 +2631,7 @@ if (typeof module !== 'undefined') module.exports = MT;
     var lines = Object.keys(p.markers).map(function (id) {
       var s = p.markers[id].seen, n = s.reduce(function (a, b) { return a + b; }, 0);
       var pct = Math.round(100 * n / s.length);
-      return '<span class="' + (pct < 80 ? 'warn' : '') + '">M' + id + ' seen ' + pct + '%</span>';
+      return '<span class="' + (pct < 80 ? 'warn' : '') + '">' + ((S.play && S.play.take.prefix) || 'M') + id + ' seen ' + pct + '%</span>';
     });
     $('takeInfo').innerHTML = p.frames + ' frames at ' + p.fps + ' fps · ' + (lines.join(' · ') || 'no markers recorded');
   }
@@ -2403,6 +2678,8 @@ if (typeof module !== 'undefined') module.exports = MT;
   }
 
   buildSheet();
+  loadPrefs();
+  applyTrack();
   renderTakes();
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     setStatus('This browser cannot use the camera here. Open the page over https (e.g. GitHub Pages) in Chrome.', true);
