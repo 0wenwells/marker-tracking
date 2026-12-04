@@ -66,6 +66,8 @@ body {
 .grid { display: grid; grid-template-columns: var(--meta) repeat(3, 1fr); }
 /* Views section: two equal halves. Halves and thirds both sit on a 6-unit grid. */
 .grid2 { display: grid; grid-template-columns: var(--meta) repeat(2, 1fr); }
+/* Views block (header, views, playback): two halves, margin to margin, no side column */
+.halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .span2 { grid-column: span 2; }
 
 /* Every main cell carries a left rule; the last one closes the right edge.
@@ -81,8 +83,12 @@ body {
 }
 .masthead { height: 113px; padding-top: var(--margin); }
 .title { padding-left: var(--inset); font-size: var(--t-m); font-weight: 400; line-height: 12px; }
-.tagline { grid-column: 2 / 4; padding-left: var(--inset); font-size: var(--t-s); line-height: 14.4px; color: var(--mid); }
-#status { padding-left: var(--inset); padding-right: var(--inset); font-size: var(--t-s); line-height: 14.4px; color: var(--mid); }
+.tagline { padding-left: var(--inset); font-size: var(--t-s); line-height: 14.4px; color: var(--mid); }
+.masthead .mnote { padding: 0 var(--inset); font-size: var(--t-s); line-height: 14.4px; color: var(--mid); }
+.mnote p + p { margin-top: 7.2px; }
+.sig { color: var(--signal); }
+#status { color: var(--fg); }
+#status a { color: inherit; text-decoration: underline; text-decoration-thickness: 0.5px; text-underline-offset: 3px; }
 #status.bad { color: var(--signal); }
 
 .heads { height: var(--row); }
@@ -94,9 +100,10 @@ body {
 .heads .sub { color: var(--mid); margin-left: 8px; }
 
 /* mode label: rolls vertically when the state changes */
-.heads > .mode { position: relative; overflow: hidden; padding: 0; }
+.headcam { justify-content: space-between; }
+.mode { position: relative; overflow: hidden; flex: 1; align-self: stretch; margin-left: var(--inset); }
 .mode span {
-  position: absolute; inset: 0; display: flex; align-items: center; padding: 0 var(--inset);
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end;
   white-space: nowrap; transition: transform var(--dur-2) var(--ease-move);
 }
 .mode.rec span, .mode.lost span { color: var(--signal); }
@@ -109,22 +116,6 @@ body {
 /* views */
 .views .cell { padding-bottom: var(--unit); }
 canvas { display: block; width: 100%; background: var(--tint); }
-/* readout: transposed, one column per marker, rows x / y / rot */
-.span2r { grid-column: 2 / 4; padding: 0; }
-.readout { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
-.readout th, .readout td {
-  height: var(--row); padding: 0 var(--inset); text-align: right; font-weight: 400;
-  border-bottom: var(--line-soft); border-left: var(--line-soft); color: var(--mid);
-}
-.readout th:first-child, .readout td:first-child { border-left: none; }
-.readout tr:last-child th, .readout tr:last-child td { border-bottom: none; }
-.readout .on { color: var(--fg); }
-.readout .lost { color: var(--signal); }
-.rlabels { padding: 0; }
-.rlabels div { height: var(--row); display: flex; align-items: center; padding: 0 var(--inset); border-bottom: var(--line-soft); color: var(--mid); }
-.rlabels div:first-child { color: var(--fg); }
-.rlabels div:last-child { border-bottom: none; }
-.band > .rlabels { border-bottom: var(--line-soft); }
 .caption { margin-top: 6px; font-size: var(--t-xs); line-height: 12px; color: var(--mid); }
 
 /* marker list: rows like the index.ai archive */
@@ -142,7 +133,7 @@ canvas { display: block; width: 100%; background: var(--tint); }
 
 /* transport */
 .transport > * { min-height: var(--row); display: flex; align-items: center; }
-.transport .meta, .transport .tlabel { padding: 0 var(--inset); }
+.transport .tlabel { padding: 0 var(--inset); }
 .transport .tbtns { padding: 0; }
 .transport .tbtns .btn { border-bottom: none; width: 50%; }
 .transport .tbtns .btn + .btn { border-left: var(--line-soft); }
@@ -154,7 +145,7 @@ canvas { display: block; width: 100%; background: var(--tint); }
 .transport.off .btn, .transport.off #scrub { pointer-events: none; opacity: .35; }
 
 /* step bands */
-.step .meta { padding: var(--unit) var(--inset); display: flex; flex-direction: column; gap: 6px; }
+.slabel { font-size: var(--t-m); font-weight: 400; line-height: 12px; margin-bottom: var(--unit); display: flex; gap: 8px; }
 .step .num { color: var(--mid); }
 .desc { font-size: var(--t-s); line-height: 14.4px; color: var(--mid); padding-right: var(--inset-r); }
 .desc b { font-weight: 400; color: var(--fg); }
@@ -163,9 +154,10 @@ canvas { display: block; width: 100%; background: var(--tint); }
 .rows { padding: 0; }
 .rows .row {
   display: flex; justify-content: space-between; align-items: center; gap: var(--inset);
-  min-height: var(--row); padding: 0 var(--inset); border-bottom: var(--line-soft);
+  min-height: var(--row); padding: 0 var(--inset);
 }
-.rows .row:last-child { border-bottom: none; }
+/* one rule between rows; hidden rows draw nothing, so rules never stack */
+.rows > * + * { border-top: var(--line-soft); }
 .rows .row label { color: var(--fg); }
 
 select, input[type=number] {
@@ -225,7 +217,18 @@ progress::-moz-progress-bar { background: var(--fg); }
 .tlist .trow span:last-child { font-size: var(--t-s); }
 .tlist .empty { min-height: var(--row); padding: 0 var(--inset); display: flex; align-items: center; color: var(--mid); }
 
-.tips .desc { padding-right: var(--inset-r); }
+.side { padding: 0; display: flex; flex-direction: column; }
+/* closed by default: settings that are set automatically */
+/* the row above already draws the rule */
+.more > summary { list-style: none; cursor: pointer; color: var(--mid); }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary::after { content: '+'; margin-left: auto; }
+.more[open] > summary::after { content: '−'; }
+.more > summary:hover { color: var(--fg); }
+.more > div.row { border-top: var(--line-soft); }
+.side .actions { border-top: var(--line-soft); }
+.side .actions:not(:has(> :not([hidden]))) { display: none; }
+.side .actions .btn:last-child, .side .actions progress:last-child { border-bottom: none; }
 
 /* colour slots */
 .slot .sw { width: 12px; height: 12px; border: var(--line-soft); flex: none; }
@@ -251,19 +254,21 @@ video { display: none; }
 @media (max-width: 860px) {
   :root { --margin: 16px; }
   .grid, .grid2 { grid-template-columns: 1fr; }
-  .span2r { grid-column: auto; overflow-x: auto; }
-  .readout { min-width: 480px; }
-  .rlabels { display: none; }
+  .halves { grid-template-columns: 1fr; }
+  .heads.halves, .views.halves, .transport.halves { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .heads.cells > *, .views.cells > *, .transport.cells > * { border-left: var(--line); }
+  .heads.cells > :last-child, .views.cells > :last-child, .transport.cells > :last-child { border-right: var(--line); }
+  .step.cells > *, .step.cells > :last-child { border-left: none; border-right: none; }
+  .step .cell { padding-left: var(--inset); padding-right: var(--inset); }
+  .masthead .title, .masthead .mnote { padding-left: var(--inset); }
   .span2 { grid-column: auto; }
   .cells > *, .cells > :last-child { border-left: none; border-right: none; }
   .cells > .meta { margin-right: 0; }
   .masthead { height: auto; padding: 20px 0 12px; }
-  .title, .tagline, #status { padding-left: 0; }
+  .title, .tagline, .mnote { padding-left: 0; }
   .tagline { grid-column: 1; margin-top: 8px; }
-  #status { margin-top: 8px; }
-  .heads { height: auto; }
-  .heads > div:not(.mode) { display: none; }
-  .heads > .mode { height: var(--row); }
+  .mnote { margin-top: 8px; }
+  .heads .sub { display: none; }
   .cell { padding-left: 0; padding-right: 0; }
   .mlist { display: grid; grid-template-columns: repeat(4, 1fr); }
   .mlist .mrow { border-bottom: var(--line-soft) !important; }
@@ -287,24 +292,23 @@ video { display: none; }
 <div class="page">
 
   <header class="top">
-    <div class="masthead grid">
+    <div class="masthead halves">
       <h1 class="title">Marker Take</h1>
-      <p class="tagline">Printed markers → recorded performance → Blender or Cinema 4D<br>Made for BA Graphic &amp; Media Design</p>
-      <p id="status" aria-live="polite">Choose a source to begin.</p>
+      <div class="mnote">
+        <p>Anything shown in <span class="sig">red</span> was lost: the file holds its last position for those frames.</p>
+        <p id="status" aria-live="polite">Choose a source to begin.</p>
+      </div>
     </div>
-    <div class="heads grid2 cells">
-      <div class="mode meta" id="mode" aria-live="polite"><span>No source</span></div>
-      <div>Camera</div>
-      <div>Output <span class="sub">Front view · cm · centre origin</span></div>
+    <div class="heads halves cells">
+      <div class="headcam">Camera <span class="mode" id="mode" aria-live="polite"><span>No source</span></span></div>
+      <div>Output</div>
     </div>
   </header>
 
   <!-- VIEWS -->
-  <section class="band grid2 cells views">
-    <div class="meta mlist" id="chips"></div>
+  <section class="band halves cells views">
     <div class="cell">
       <canvas id="cam"></canvas>
-      <p class="caption" id="camCaption">Greyscale camera image · outlines show tracked markers</p>
     </div>
     <div class="cell">
       <canvas id="stage"></canvas>
@@ -312,15 +316,8 @@ video { display: none; }
     </div>
   </section>
 
-  <!-- READOUT: the numbers that go into the file -->
-  <section class="band grid2 cells readout-band">
-    <div class="meta rlabels"><div>Readout</div><div>x cm</div><div>y cm</div><div>rot °</div></div>
-    <div class="span2r"><table class="readout" id="readout" aria-label="Marker readout"></table></div>
-  </section>
-
   <!-- TRANSPORT -->
-  <section class="band grid2 cells transport off" id="playPanel">
-    <div class="meta">Playback</div>
+  <section class="band halves cells transport off" id="playPanel">
     <div class="tbtns">
       <button class="btn" id="playBtn">Pause</button>
       <button class="btn" id="liveBtn">Back to live</button>
@@ -332,18 +329,17 @@ video { display: none; }
   </section>
 
   <!-- 01 TRACK -->
-  <section class="band grid cells step">
-    <div class="meta"><span class="num">01</span><span>Track</span></div>
+  <section class="band halves cells step">
     <div class="cell">
+      <h2 class="slabel"><span class="num">01</span>Track</h2>
       <div id="markersDesc">
-        <p class="desc"><b>Printed markers:</b> 8 fixed IDs with rotation built in. They need to roughly face the camera and stay sharp.</p>
-        <p class="desc">Print at <b>100% / Actual size</b>, not “Fit to page”. Check one black square with a ruler. Use matt paper, mount on card, keep the white border.</p>
+        <p class="desc">Print the markers at <b>100% / Actual size</b> on matt paper.</p>
       </div>
       <div id="ballsDesc" hidden>
-        <p class="desc"><b>Coloured balls:</b> look the same from every angle and survive blur. Up to 6 colours. One ball gives position only.</p>
-        <p class="desc"><b>Wands:</b> pair two balls on a stick for rotation. Pairs are B0+B1, B2+B3, B4+B5. Upright, with the second ball on top, is 0°.</p>
+        <p class="desc">Use vivid, matt balls in clearly different colours. For rotation, pair two balls on a stick as a wand.</p>
       </div>
     </div>
+    <div class="side">
     <div class="rows">
       <div class="row"><label for="trackType">Track</label>
         <select id="trackType">
@@ -371,15 +367,17 @@ video { display: none; }
     <div class="actions">
       <button class="btn" id="printBtn">Print markers 0–7</button>
     </div>
+    </div>
   </section>
 
   <!-- 02 SOURCE -->
-  <section class="band grid cells step">
-    <div class="meta"><span class="num">02</span><span>Source</span></div>
+  <section class="band halves cells step">
     <div class="cell">
-      <p class="desc"><b>Live camera:</b> a webcam, or a phone set up as one. Fix it on a tripod or shelf, pointing straight at the space.</p>
-      <p class="desc"><b>Video file:</b> a clip filmed on a phone. It stays on this computer and is not uploaded.</p>
+      <h2 class="slabel"><span class="num">02</span>Source</h2>
+      <p class="desc" data-src="camera">Fix the camera on a tripod or shelf. Even light, nothing bright behind.</p>
+      <p class="desc" data-src="file" hidden>Film on a tripod, at 60 fps if you can. The video stays on this computer.</p>
     </div>
+    <div class="side">
     <div class="rows">
       <div class="row"><label for="source">Source</label>
         <select id="source">
@@ -389,64 +387,63 @@ video { display: none; }
       </div>
       <div class="row" id="camGroup"><label for="camSelect">Camera</label><select id="camSelect"></select></div>
       <div class="row" id="fileGroup" hidden><input type="file" id="videoFile" accept="video/*,.mov,.mp4" aria-label="Video file"></div>
-      <div class="row" id="rateGroup" hidden><label for="rate">Samples per second</label>
-        <select id="rate">
-          <option value="25">25</option>
-          <option value="30" selected>30</option>
-          <option value="50">50</option>
-          <option value="60">60</option>
-        </select>
-      </div>
-      <div class="row"><label for="mirror">Mirror view</label><input type="checkbox" id="mirror" checked></div>
-      <div class="row"><label for="detail">Detail</label>
+      <details class="more">
+        <summary class="row">More settings</summary>
+        <div class="row"><label for="mirror">Mirror view</label><input type="checkbox" id="mirror" checked></div>
+        <div class="row"><label for="detail">Detail</label>
         <select id="detail">
           <option value="480">Fast</option>
           <option value="640" selected>Normal</option>
           <option value="960">Fine</option>
           <option value="1920">Full · video files</option>
         </select>
-      </div>
+        </div>
+      </details>
     </div>
     <div class="actions">
       <button class="btn primary" id="camBtn">Start camera</button>
-      <button class="btn primary" id="trackBtn" disabled hidden>Track video</button>
-      <progress id="progress" value="0" max="1" hidden></progress>
+    </div>
     </div>
   </section>
 
   <!-- COLOURS (ball mode only) -->
-  <section class="band grid cells step" id="coloursBand" hidden>
-    <div class="meta"><span class="num">03</span><span>Colours</span></div>
+  <section class="band halves cells step" id="coloursBand" hidden>
     <div class="cell">
-      <p class="desc">Start the source first. Press <b>Pick</b>, then click the ball in the camera view. Repeat for each ball.</p>
-      <p class="desc">On the camera, <b>lock white balance and exposure</b>. Pick colours under the light you will perform in. Colours are remembered in this browser.</p>
+      <h2 class="slabel"><span class="num">03</span>Colours</h2>
+      <p class="desc">Press <b>Pick</b>, then click the ball in the camera view. Lock white balance and exposure on the camera.</p>
     </div>
+    <div class="side">
     <div class="rows slots" id="slots"></div>
     <div class="actions">
       <button class="btn" id="clearColours">Clear all colours</button>
     </div>
+    </div>
   </section>
 
   <!-- 03 PERFORM -->
-  <section class="band grid cells step">
-    <div class="meta"><span class="num">03</span><span>Perform</span></div>
+  <section class="band halves cells step">
     <div class="cell">
-      <p class="desc"><b>Live camera:</b> a 3-second countdown, then recording. The space bar also starts and stops.</p>
-      <p class="desc"><b>Video file:</b> Track video makes the take. Select any take to play it back.</p>
+      <h2 class="slabel"><span class="num">03</span>Perform</h2>
+      <p class="desc" data-src="camera">Record starts after a 3-second countdown. The space bar also starts and stops.</p>
+      <p class="desc" data-src="file" hidden>Track video turns the clip into a take. Select a take to play it back.</p>
     </div>
+    <div class="side">
     <div class="tlist" id="takes"></div>
     <div class="actions">
       <button class="btn primary" id="recBtn" disabled>Record</button>
+      <button class="btn primary" id="trackBtn" disabled hidden>Track video</button>
+      <progress id="progress" value="0" max="1" hidden></progress>
+    </div>
     </div>
   </section>
 
   <!-- 04 EXPORT -->
-  <section class="band grid cells step">
-    <div class="meta"><span class="num">04</span><span>Export</span></div>
+  <section class="band halves cells step">
     <div class="cell">
-      <p class="desc">Playback uses these settings, so the output view shows the file as it will be.</p>
-      <p class="desc"><b>Frame width</b> sets the scale: 200 makes the camera's view 2 m wide in Blender or Cinema 4D.</p>
+      <h2 class="slabel"><span class="num">04</span>Export</h2>
+      <p class="desc"><b>Frame width</b> sets the size in Blender or Cinema 4D: 200 is 2 m.</p>
     </div>
+    <div class="side">
     <div class="rows">
       <div class="row"><label for="fps">Frame rate</label>
         <select id="fps">
@@ -458,6 +455,8 @@ video { display: none; }
       <div class="row"><label for="widthCm">Frame width</label>
         <span><input type="number" id="widthCm" value="200" min="10" step="10"> <span class="unit">cm</span></span>
       </div>
+      <details class="more">
+        <summary class="row">More settings</summary>
       <div class="row"><label for="smooth">Smoothing</label>
         <select id="smooth">
           <option value="0">Off</option>
@@ -466,18 +465,12 @@ video { display: none; }
           <option value="4">Strong</option>
         </select>
       </div>
+      </details>
     </div>
     <div class="actions">
       <button class="btn primary" id="exportBtn">Download take (.json)</button>
     </div>
-  </section>
-
-  <!-- TIPS -->
-  <section class="band grid cells step tips">
-    <div class="meta"><span class="num">—</span><span>Tips</span></div>
-    <div class="cell"><p class="desc">Even light. No window or bright lamp behind the markers. Markers facing the camera track best.</p></div>
-    <div class="cell"><p class="desc">A marker shown in <span style="color:var(--signal)">red</span> was lost. The file holds its last position for those frames.</p></div>
-    <div class="cell"><p class="desc">Phone video: film at 60 fps if you can. On iPhone, set Settings › Camera › Formats › Most Compatible.</p></div>
+    </div>
   </section>
 
 </div>
@@ -1974,7 +1967,7 @@ if (typeof module !== 'undefined') module.exports = MT;
       $('recBtn').disabled = false;
       listCameras();
     }).catch(function (e) {
-      if (IN_CLAUDE) setStatus('The live camera cannot run inside Claude. Use Video file here, or open ' + LIVE_URL + ' for live capture.', true);
+      if (IN_CLAUDE) setStatusLink('Video file only here. Live camera: ', 'open the GitHub page');
       else setStatus('Camera blocked or unavailable: ' + e.name + '. Allow camera access in the browser and try again.', true);
     });
   }
@@ -1993,9 +1986,13 @@ if (typeof module !== 'undefined') module.exports = MT;
     $('camGroup').hidden = file;
     $('camBtn').hidden = file;
     $('fileGroup').hidden = !file;
-    $('rateGroup').hidden = !file;
     $('trackBtn').hidden = !file;
     $('progress').hidden = !file;
+    $('recBtn').hidden = file;
+    $('liveBtn').hidden = file;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-src]'), function (el) {
+      el.hidden = el.getAttribute('data-src') !== (file ? 'file' : 'camera');
+    });
     if (file) {
       stopCamera();
       video.srcObject = null;
@@ -2060,7 +2057,7 @@ if (typeof module !== 'undefined') module.exports = MT;
     if (S.fileJob) { cancelVideoJob(); return; }
     if (!video.src || !isFinite(video.duration)) return;
     stopPlayback();
-    var rate = parseInt($('rate').value, 10);
+    var rate = parseInt($('fps').value, 10);   // track at the export frame rate: one tracked frame per file frame
     var dur = video.duration;
     var n = Math.floor(dur * rate + 1e-6) + 1;
     var job = { cancel: false }, store = {};
@@ -2518,6 +2515,7 @@ if (typeof module !== 'undefined') module.exports = MT;
   /* ---------- marker rows (metadata column) ---------- */
   var lastRows = '';
   function drawChips(now) {
+    if (!$('chips')) return;          // marker list removed from the layout
     var t = now / 1000, html = '';
     MARKER_IDS.forEach(function (id) {
       var p = S.live[id], cls = 'mrow', state = '—';
@@ -2568,7 +2566,7 @@ if (typeof module !== 'undefined') module.exports = MT;
   }
   function drawMode(now) {
     var m = currentMode(now), box = $('mode');
-    box.className = 'mode meta' + (m.key === 'rec' ? ' rec' : '');
+    box.className = 'mode' + (m.key === 'rec' ? ' rec' : '');
     if (m.key === modeKey) {
       var cur = box.querySelector('span:last-child');
       if (cur && cur.textContent !== m.text) cur.textContent = m.text;
@@ -2674,12 +2672,13 @@ if (typeof module !== 'undefined') module.exports = MT;
     renderTakes();
   }
   function reportTake(p) {
-    var lines = Object.keys(p.markers).map(function (id) {
-      var s = p.markers[id].seen, n = s.reduce(function (a, b) { return a + b; }, 0);
-      var pct = Math.round(100 * n / s.length);
-      return '<span class="' + (pct < 80 ? 'warn' : '') + '">' + ((S.play && S.play.take.prefix) || 'M') + id + ' seen ' + pct + '%</span>';
+    var pre = (S.play && S.play.take.prefix) || 'M', low = [];
+    Object.keys(p.markers).forEach(function (id) {
+      var sn = p.markers[id].seen, n = sn.reduce(function (a, b) { return a + b; }, 0);
+      var pct = Math.round(100 * n / sn.length);
+      if (pct < 80) low.push('<span class="warn">' + pre + id + ' seen ' + pct + '%</span>');
     });
-    $('takeInfo').innerHTML = p.frames + ' frames at ' + p.fps + ' fps · ' + (lines.join(' · ') || 'no markers recorded');
+    $('takeInfo').innerHTML = Object.keys(p.markers).length ? low.join(' · ') : '<span class="warn">Nothing tracked</span>';
   }
   $('playBtn').addEventListener('click', function () {
     if (!S.play) return;
@@ -2706,6 +2705,11 @@ if (typeof module !== 'undefined') module.exports = MT;
   });
 
   /* ---------- misc ---------- */
+  function setStatusLink(before, linkText) {
+    var el = $('status'); el.className = ''; el.textContent = before;
+    var a = document.createElement('a'); a.href = LIVE_URL; a.textContent = linkText; a.target = '_blank'; a.rel = 'noopener';
+    el.appendChild(a);
+  }
   function setStatus(msg, bad) {
     var el = $('status'); el.textContent = msg; el.className = bad ? 'bad' : '';
   }
@@ -2733,7 +2737,7 @@ if (typeof module !== 'undefined') module.exports = MT;
       var demo = JSON.parse(document.getElementById('demoTake').textContent);
       S.takes.push(demo); renderTakes(); selectTake(0);
     } catch (e) {}
-    setStatus('Running inside Claude: use Video file. For the live camera, open ' + LIVE_URL);
+    setStatusLink('Video file only here. Live camera: ', 'open the GitHub page');
   } else if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     setStatus('This browser cannot use the camera here. Open the page over https (e.g. GitHub Pages) in Chrome.', true);
   } else {
